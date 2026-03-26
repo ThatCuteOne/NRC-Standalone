@@ -1,5 +1,5 @@
 plugins {
-    id 'net.fabricmc.fabric-loom' version '1.15-SNAPSHOT'
+    id 'net.fabricmc.fabric-loom-remap' version '1.15-SNAPSHOT'
     id 'maven-publish'
 }
 
@@ -25,15 +25,15 @@ repositories {
 
 dependencies {
     // To change the versions see the gradle.properties file
+    mappings loom.officialMojangMappings()
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
-    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
-    //implementation 'de.florianreuth:asmfabricloader:2.1.0'
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
     implementation "maven.modrinth:preloading-tricks:3.5.8"
     implementation 'com.formdev:flatlaf:3.5.4'
     compileOnly("org.projectlombok:lombok:1.18.42")
     annotationProcessor("org.projectlombok:lombok:1.18.42")
 
-    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
 }
 
 processResources {
