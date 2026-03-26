@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "nrc-standalone",
+  "version": "${version}",
+  "name": "NoriskClient Standalone",
+  "description": "Standalone mod for using noriskclient",
+  "authors": [],
+  "contact": {},
+  "license": "LGPL-3.0",
+  "icon": "assets/nrc-standalone/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.thatcuteone.nrcStandalone.client.NrcStandaloneClient"
+    ],
+    "main": [
+      "com.thatcuteone.nrcStandalone.NrcStandalone"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=${loader_version}",
+    "fabric-api": "*",
+    "minecraft": "${minecraft_version}"
+  }
+}
