@@ -1,19 +1,26 @@
 package com.thatcuteone.nrcStandalone.installer;
 
-import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import com.thatcuteone.nrcStandalone.Constants;
+import com.thatcuteone.nrcStandalone.data.IndexEntry;
+import com.thatcuteone.nrcStandalone.data.ModIndex;
+import com.thatcuteone.nrcStandalone.data.NoriskMod;
 import com.thatcuteone.nrcStandalone.data.NoriskPack;
-import com.thatcuteone.nrcStandalone.util.Network;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
 import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 @Slf4j
 public class NRCInstaller {
@@ -25,11 +32,15 @@ public class NRCInstaller {
     private static NRCInstaller instance;
     private static JsonObject rawNoriskAPIResponse;
     private static Map<String,NoriskPack> noriskPacks ;
+    private static NoriskPack selectedNoriskPack;
+    private List<Path> jarFiles;
+    @Getter
+    private NetworkHandler networkHandler;
 
     private NRCInstaller() {}
 
 
-    public static NRCInstaller getInstance() {
+    public static synchronized NRCInstaller getInstance() {
         if (instance == null) {
             instance = new NRCInstaller();
         }
@@ -43,7 +54,8 @@ public class NRCInstaller {
     private static JsonObject getNRCModpacksFromAPI(){
         JsonObject response;
         try {
-            response = Network.getRequest(getNoriskURI().resolve("launcher/modpacks-v3"));
+            NetworkHandler network = new NetworkHandler();
+            response = network.getRequestToJson(getNoriskURI().resolve("launcher/modpacks-v3"));
         } catch (IOException | InterruptedException e) {
             throw new RuntimeException(e);
         }
@@ -101,9 +113,72 @@ public class NRCInstaller {
         return getRepositoryReferences().get(ID);
     }
 
-    public void installNRCPack(String ID) {
-        log.info("Installing {}",ID);
+    public List<Path> getLocalModFiles(Path modDir) {
+        if (jarFiles != null) return jarFiles;
+        List<Path> jarFiles = new ArrayList<>();
+
+        Predicate<Path> isRegularFile = Files::isRegularFile;
+        Predicate<Path> hasJarExtension = path -> path.toString().endsWith(".jar");
+
+        try (Stream<Path> stream = Files.list(modDir)) {
+            stream.filter(isRegularFile.and(hasJarExtension))
+                    .forEach(jarFiles::add);
+        } catch (IOException e) {
+            log.error("",e);
+        }
+
+        return jarFiles;
+    }
+
+    private CompletableFuture<Void> buildModInstallFutures() throws IOException {
+        Path modsFolder = Constants.getNoriskModsFolder();
+        if (!(Files.isDirectory(modsFolder) && Files.exists(modsFolder))) {Files.createDirectory(modsFolder);}
+            ModIndex index = ModIndex.getInstance();
+            Map<String ,NoriskMod> mods = selectedNoriskPack.getMods();
+
+            // link index entries to remote mods
+            for ( Map.Entry<String , IndexEntry> indexEntry : index.getIndexMap().entrySet())  {
+               IndexEntry entry =  indexEntry.getValue();
+               NoriskMod nrcMod = mods.get(entry.ID);
+               if (nrcMod != null) nrcMod.linkIndexedMod(entry);
+            }
+
+        CompletableFuture<?>[] installFutures = mods.values().stream().map(
+                mod -> {
+                    if (mod.isUpToDate() | mod.getCompatibleModVersion() == null) return CompletableFuture.completedFuture(null);
+                    return mod.installMod(modsFolder,networkHandler).thenApply( path -> {
+                        log.info("Successfully installed {}", mod.getId());
+                            return path;
+                        }
+                    ).exceptionally(
+                            throwable -> {
+                                log.error("Failed to install mod {} : {}", mod.getId(), throwable.getMessage());
+                                return null;
+                            }
+                    );
+                })
+                .toArray(CompletableFuture[]::new);
+
+
+
+        return CompletableFuture.allOf(installFutures)
+                .thenRun(() -> System.out.println("All mods installed successfully!"))
+                .exceptionally(ex -> {
+                    System.err.println("Some mods failed to install: " + ex.toString());
+                    return null;
+                });
+
+    }
+
+
+
+    public void installNRCPack(String ID) throws IOException {
+        log.info("Selecting {}", ID);
+        this.networkHandler = new NetworkHandler();
+        selectedNoriskPack = getPackFromID(ID);
+        CompletableFuture<?> modFutures = buildModInstallFutures();
         //TODO Install the pack/update it
+        modFutures.join();
 
 
     }

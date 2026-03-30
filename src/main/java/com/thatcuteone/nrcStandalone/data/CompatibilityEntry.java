@@ -4,8 +4,8 @@ import lombok.Getter;
 
 public class CompatibilityEntry {
 
-    // Would love to make this an Enum
     @Getter
+    // Would love to make this an Enum
     private String minecraftVersion;
     @Getter
     private String modVersionIdentifier;

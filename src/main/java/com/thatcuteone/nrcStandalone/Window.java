@@ -7,9 +7,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 
 import javax.swing.*;
-import java.awt.*;
 
-import java.util.Map;
+
+import java.awt.*;
+import java.util.*;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 @Slf4j
@@ -41,8 +43,31 @@ public class Window {
         // Create dropdown
         NRCInstaller nrcInstaller = NRCInstaller.getInstance();
         Map<String, NoriskPack> packs = nrcInstaller.getNRCPacks();
-        Map.Entry<String, NoriskPack>[] entryArray = packs.entrySet().toArray(new Map.Entry[0]);
-        JComboBox<Map.Entry<String, NoriskPack>> dropdown = getEntryJComboBox(entryArray);
+        List<Map.Entry<String, NoriskPack>> entryList = new ArrayList<>(packs.entrySet());
+
+        List<String> priorityOrder = Arrays.asList("norisk-prod", "norisk-bughunter");
+
+        entryList.sort((e1, e2) -> {
+            int index1 = priorityOrder.indexOf(e1.getKey());
+            int index2 = priorityOrder.indexOf(e2.getKey());
+
+            if (index1 >= 0 && index2 >= 0) {
+                // Both are priority - sort by their order in the list
+                return Integer.compare(index1, index2);
+            } else if (index1 >= 0) {
+                // e1 is priority, e2 is not
+                return -1;
+            } else if (index2 >= 0) {
+                // e2 is priority, e1 is not
+                return 1;
+            } else {
+                // Neither is priority - alphabetical order
+                return e1.getKey().compareTo(e2.getKey());
+            }
+        });
+
+
+        JComboBox<Map.Entry<String, NoriskPack>> dropdown = getEntryJComboBox(entryList.toArray(new Map.Entry[0]));
 
         JButton confirmButton = new JButton("Confirm");
         confirmButton.addActionListener(e -> {
