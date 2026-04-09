@@ -1,6 +1,7 @@
 package com.thatcuteone.nrcStandalone.data;
 
 import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.thatcuteone.nrcStandalone.Constants;
@@ -10,6 +11,8 @@ import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.FileReader;
+import java.io.FileWriter;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -20,6 +23,7 @@ import java.util.Map;
 public class  ModIndex {
     @Getter
     private Map<String,IndexEntry> indexMap;
+    private Map<String,IndexEntry> newIndexMap = new HashMap<>();
     private Map<String,IndexEntry> removedFilesMap;
     private Map<String,Path> diskFiles;
     private static ModIndex instance;
@@ -73,8 +77,8 @@ public class  ModIndex {
                     resultMap.put(
                             entry.getKey(),
                             new IndexEntry(
-                                    value.get("id").getAsString(),
-                                    value.get("version").getAsString(),
+                                     value.get("ID").getAsString(),
+                                    value.get("VERSION").getAsString(),
                                     null
                             )
                     );
@@ -88,6 +92,25 @@ public class  ModIndex {
         return resultMap;
     }
 
+    public void addToNewIndex(IndexEntry newEntry) {
+        String hash = FileUtil.calcSHA1Hash(newEntry.FILE);
+        newIndexMap.put(hash,newEntry);
+    }
+
+    public void removeOrphanedMods() {
+
+    }
+
+    public void saveToFile() {
+        Gson gson = new GsonBuilder().setPrettyPrinting().create();
+        try (FileWriter writer = new FileWriter(Constants.getIndexFileLocation().toFile())) {
+            gson.toJson(newIndexMap, writer);
+            log.info("JSON written to file successfully");
+        } catch (IOException e) {
+            log.error("Index saving failed",e);
+        }
+
+    }
 
 
     public static synchronized ModIndex getInstance() {

@@ -4,7 +4,8 @@ import lombok.Getter;
 
 public enum SourceType {
     MODRINTH("modrinth"),
-    MAVEN("maven");
+    MAVEN("maven"),
+    URL("url");
     @Getter
     private final String value;
     SourceType(String value) {

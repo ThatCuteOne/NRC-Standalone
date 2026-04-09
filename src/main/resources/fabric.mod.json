@@ -15,11 +15,19 @@
     ],
     "main": [
       "com.thatcuteone.nrcStandalone.NrcStandalone"
+    ],
+    "afl:prePreLaunch": [
+      "com.thatcuteone.nrcStandalone.PreLaunchHandlerASM"
     ]
   },
   "depends": {
     "fabricloader": ">=${loader_version}",
     "fabric-api": "*",
     "minecraft": "${minecraft_version}"
+  },
+  "custom": {
+    "afl:jarbooter": [
+      "NRCmods"
+    ]
   }
 }

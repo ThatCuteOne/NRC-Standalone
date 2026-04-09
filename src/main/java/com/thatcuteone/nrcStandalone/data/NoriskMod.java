@@ -23,7 +23,7 @@ public class NoriskMod {
     private String displayName;
     private ModSource source;
     private Map<String, CompatibilityEntry> compatibility;
-
+    @Getter
     private IndexEntry linkedLocalMod;
 
     public void linkIndexedMod(IndexEntry indexMod) {
@@ -35,6 +35,26 @@ public class NoriskMod {
         this.displayName = displayName;
         this.source = source;
         this.compatibility = compatibilityEntryMap;
+
+    }
+
+
+    private static ModSource makeSource(JsonObject jsonSourceObj) {
+            String sourceType = jsonSourceObj.get("type").getAsString();
+
+            if (Objects.equals(SourceType.MODRINTH.getValue(), sourceType)) {
+                // make modrinth source obj
+                return ModrinthSource.fromJson(jsonSourceObj);
+
+            } else if (Objects.equals(SourceType.MAVEN.getValue(), sourceType)) {
+                // make maven source obj
+                return MavenSource.fromJson(jsonSourceObj);
+            } else if (Objects.equals(SourceType.URL.getValue(), sourceType)) {
+                //TODO
+                // make url source obj
+                return null;
+            }
+            throw new IllegalStateException(String.format( "Invalid Sourcetype %s",sourceType));
     }
 
     public static NoriskMod fromJson(JsonObject jsonObject) {
@@ -42,31 +62,32 @@ public class NoriskMod {
             String id = jsonObject.get("id").getAsString();
             String displayName = jsonObject.get("displayName").getAsString();
             JsonObject jsonSourceObj = jsonObject.get("source").getAsJsonObject();
-            ModSource source ;
-            String sourceType = jsonSourceObj.get("type").getAsString();
-            if (Objects.equals(SourceType.MODRINTH.getValue(), sourceType)) {
-                // make modrinth source obj
-                source = ModrinthSource.fromJson(jsonSourceObj);
+            ModSource source  = makeSource(jsonSourceObj);
 
-            } else if (Objects.equals(SourceType.MAVEN.getValue(), sourceType)) {
-                // make maven source obj
-                source = MavenSource.fromJson(jsonSourceObj);
-            } else {
-                return null;
-            }
 
             Map<String,CompatibilityEntry> compatibilityEntryMap = new HashMap<>();
             for (Map.Entry<String, JsonElement> entry : jsonObject.get("compatibility").getAsJsonObject().asMap().entrySet()) {
 
-                if (entry.getValue().getAsJsonObject().get("fabric") == null) continue;
+                JsonObject json = entry.getValue().getAsJsonObject();
+                if (json.get("fabric") == null) continue;
+                ModSource compatSource = null;
+                JsonElement sourcejson = json.get("fabric").getAsJsonObject().get("source");
+                if ( sourcejson != null && sourcejson.isJsonObject() ) compatSource = makeSource(sourcejson.getAsJsonObject());
+
+
                 compatibilityEntryMap.put(
                         entry.getKey(),
                         new CompatibilityEntry(
                                 entry.getKey(),
-                                entry.getValue().getAsJsonObject().get("fabric").getAsJsonObject().get("identifier").getAsString()
+                                entry.getValue().getAsJsonObject().get("fabric").getAsJsonObject().get("identifier").getAsString(),
+                                compatSource
                         )
                 );
             }
+
+
+
+
             return new NoriskMod(
                     id,
                     displayName,
@@ -82,7 +103,7 @@ public class NoriskMod {
     }
 
     public boolean isUpToDate() {
-        CompatibilityEntry compatEntry = compatibility.get(Constants.getGameVersion());
+        CompatibilityEntry compatEntry = getCompatibleData();
         if(linkedLocalMod == null) return false;
         return (Objects.equals(linkedLocalMod.VERSION, compatEntry.getModVersionIdentifier()));
     }
@@ -110,10 +131,8 @@ public class NoriskMod {
         return networkHandler.downloadFile(primary, primaryPath,hash,false);
     }
 
-    public String getCompatibleModVersion() {
-        CompatibilityEntry compatEntry = compatibility.get(Constants.getGameVersion());
-        if (compatEntry == null) return null;
-        return compatEntry.getModVersionIdentifier();
+    public CompatibilityEntry getCompatibleData() {
+        return compatibility.get(Constants.getGameVersion());
     };
 
     private String getHash(NetworkHandler networkHandler,URI baseurl) {
@@ -131,8 +150,14 @@ public class NoriskMod {
 
     public CompletableFuture<Path> installMod(Path dir, NetworkHandler networkHandler) {
         return CompletableFuture.supplyAsync(() -> {
-            String modVersion = getCompatibleModVersion();
-            if (modVersion == null) throw new IllegalStateException("No compatible mod version found for mod: " + id);;
+            CompatibilityEntry compatibilityEntry = getCompatibleData();
+
+            if (compatibilityEntry.isEmpty()) throw new IllegalStateException("No compatible mod version found for mod: " + id);;
+            if (compatibilityEntry.getSource() != null) {
+                source = getCompatibleData().getSource();
+            }
+
+            String modVersion = compatibilityEntry.getModVersionIdentifier();
             URI url = source.parseURI(modVersion);
 
             String hash = getHash(networkHandler,url);
@@ -169,22 +194,26 @@ public class NoriskMod {
                 try {Files.deleteIfExists(backupPath);} catch (IOException e) {
                     log.warn("failed to delete backup file: {}",backupPath);
                 }
-                if (linkedLocalMod  != null ) {
-                try {Files.deleteIfExists(linkedLocalMod.FILE);} catch (IOException e) {
-                    log.warn("failed to old mod file: {}",linkedLocalMod.FILE);
+                if (linkedLocalMod  != null )
+                {
+                    try {Files.deleteIfExists(linkedLocalMod.FILE);} catch (IOException e) {
+                        log.warn("failed to old mod file: {}",linkedLocalMod.FILE);
+                    }
                 }
-                }
+                linkedLocalMod = new IndexEntry(
+                        id,
+                        modVersion,
+                        response.body()
+                );
+
+
+
 
 
                 return response.body();
             } catch (IOException | InterruptedException e) {
                 throw new RuntimeException("Failed to download mod " + id + " from " + url, e);
             }
-
-
-
-
-
 
         });
     }

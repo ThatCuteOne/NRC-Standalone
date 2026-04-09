@@ -83,10 +83,4 @@ public class NoriskPack {
     }
 
 
-
-    public void installPack(){
-
-    };
-
-
 }

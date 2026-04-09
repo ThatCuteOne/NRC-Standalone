@@ -1,6 +1,7 @@
 package com.thatcuteone.nrcStandalone.data;
 
 
+
 import com.google.gson.JsonObject;
 
 import java.net.URI;

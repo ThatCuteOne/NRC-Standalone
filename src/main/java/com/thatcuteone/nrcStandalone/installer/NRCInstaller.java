@@ -98,7 +98,6 @@ public class NRCInstaller {
     }
     public Map<String,URI> getRepositoryReferences() {
         if (repositoryReferences != null) return repositoryReferences;
-        Map<String,URI> repoRefs;
         if (rawNoriskAPIResponse != null) {
             repositoryReferences = parseRepoRefs(rawNoriskAPIResponse.get("repositories").getAsJsonObject());
         } else {
@@ -145,9 +144,10 @@ public class NRCInstaller {
 
         CompletableFuture<?>[] installFutures = mods.values().stream().map(
                 mod -> {
-                    if (mod.isUpToDate() | mod.getCompatibleModVersion() == null) return CompletableFuture.completedFuture(null);
+                    if (mod.isUpToDate() | mod.getCompatibleData() == null) return CompletableFuture.completedFuture(null);
                     return mod.installMod(modsFolder,networkHandler).thenApply( path -> {
                         log.info("Successfully installed {}", mod.getId());
+                        ModIndex.getInstance().addToNewIndex(mod.getLinkedLocalMod());
                             return path;
                         }
                     ).exceptionally(
@@ -176,9 +176,19 @@ public class NRCInstaller {
         log.info("Selecting {}", ID);
         this.networkHandler = new NetworkHandler();
         selectedNoriskPack = getPackFromID(ID);
+//        List<String> parentPacks = selectedNoriskPack.getParentNoriskPacks();
+//        for (String noriskPackID: parentPacks) {
+//            getPackFromID(noriskPackID);
+//        }
+
+
         CompletableFuture<?> modFutures = buildModInstallFutures();
         //TODO Install the pack/update it
         modFutures.join();
+
+
+        ModIndex index = ModIndex.getInstance();
+        index.saveToFile();
 
 
     }

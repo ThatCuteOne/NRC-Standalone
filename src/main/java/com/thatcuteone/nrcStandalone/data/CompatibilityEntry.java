@@ -10,8 +10,17 @@ public class CompatibilityEntry {
     @Getter
     private String modVersionIdentifier;
 
-    public CompatibilityEntry(String mcVersion, String modVersion) {
+    @Getter
+    private ModSource source;
+
+    public boolean isEmpty() {
+        if (source == null && modVersionIdentifier == null && minecraftVersion == null) return true;
+        return false;
+    }
+
+    public CompatibilityEntry(String mcVersion, String modVersion, ModSource modSource) {
         this.minecraftVersion = mcVersion;
         this.modVersionIdentifier = modVersion;
+        this.source = modSource;
     }
 }

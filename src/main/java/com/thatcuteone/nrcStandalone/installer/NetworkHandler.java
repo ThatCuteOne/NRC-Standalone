@@ -64,6 +64,7 @@ public class NetworkHandler {
 
     public HttpResponse<Path> downloadFile(URI url, Path targetPath,String hash,int maxRetry,boolean verifyHash) {
         HttpResponse<Path> response = null;
+        log.info("Downloading {} from {}",targetPath.getFileName().toString(),url.toString());
         int attempts = 0;
         // TODO make these configurable
         // like this is ugly but im to lazy to make it properly

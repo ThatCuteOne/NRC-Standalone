@@ -4,6 +4,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
+import java.util.Collection;
 
 public class FileUtil {
 
@@ -39,4 +40,8 @@ public class FileUtil {
     public static String calcSHA256Hash(Path file) {
         return calcGenericHash(file,"SHA256");
     }
+
+
+
+
 }
