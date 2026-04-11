@@ -7,11 +7,14 @@ import settingdust.preloading_tricks.api.PreloadingEntrypoint;
 import settingdust.preloading_tricks.api.PreloadingTricksCallbacks;
 
 import java.io.IOException;
-
+import java.nio.file.Path;
+import java.util.List;
 
 @Slf4j
 public class PreLaunchHandler implements PreloadingEntrypoint {
-    static {
+
+    public PreLaunchHandler() {
+        // Register the callback in the constructor instead of static block
         PreloadingTricksCallbacks.COLLECT_MOD_CANDIDATES.register((context) -> {
             try {
                 performEarlyProcessing(context);
@@ -20,14 +23,18 @@ public class PreLaunchHandler implements PreloadingEntrypoint {
             }
         });
     }
-    private static void performEarlyProcessing(ModCandidatesManager modCandidatesManager) throws InterruptedException, IOException {
-        // Anything we need todo before the game starts
+
+    private static void performEarlyProcessing(ModCandidatesManager manager) throws InterruptedException, IOException {
+        // Anything we need to do before the game starts
         // open a window and get the nrc pack from user
         String selected = Window.showDropdownAndWait();
         log.info("Selected '{}' Noriskclient pack",selected);
         NRCInstaller.getInstance().installNRCPack(selected);
 
-        //modCandidatesManager.addAll(Constants.getNoriskModsFolder().);
-
+        List<Path> modFileList = NRCInstaller.getInstance().getLocalModFiles(Constants.getNoriskModsFolder());
+        for (Path mod : modFileList) {
+            log.info("Adding {} to modloader", mod.getFileName().toString());
+            manager.add(mod);
+        }
     }
 }
