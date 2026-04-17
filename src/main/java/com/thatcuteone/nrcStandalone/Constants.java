@@ -10,13 +10,17 @@ public class Constants {
     @Getter
     private final static URI noriskURI = URI.create("https://api.norisk.gg/api/v1/");
     @Getter
+    private final static URI noriskCDNURI = URI.create("https://cdn.norisk.gg/");
+    @Getter
     private final static Path noriskModsFolder = FabricLoader.getInstance().getGameDir().resolve("NRCmods");
     @Getter
     private final static Path indexFileLocation = noriskModsFolder.resolve(".nrc_index.json");
 
     @Getter
     private final static String gameVersion = FabricLoader.getInstance().getRawGameVersion();
-
+    // TODO Replace with our own custom folder and load it ourselves to get around the limitation that the assets are  always on top of the resoucepacks
+    @Getter
+    private final static Path assetDir = FabricLoader.getInstance().getGameDir().resolve("NoRiskClient/assets");
 
     //TODO make this configurable
     @Getter

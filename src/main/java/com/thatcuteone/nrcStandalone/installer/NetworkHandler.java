@@ -11,40 +11,37 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Path;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
 
 @Slf4j
 public class NetworkHandler {
     private final int maxNetworkOperations;
     private final Semaphore semaphore;
-    private final ExecutorService executor;
     public NetworkHandler(){
         this.maxNetworkOperations = Constants.getConcurrentNetworkOperations();
         this.semaphore = new Semaphore(maxNetworkOperations);
-        this.executor = Executors.newFixedThreadPool(maxNetworkOperations);
     }
     public NetworkHandler(int max_network_operations){
         this.maxNetworkOperations = max_network_operations;
         this.semaphore = new Semaphore(maxNetworkOperations);
-        this.executor = Executors.newFixedThreadPool(maxNetworkOperations);
     }
     public String getRequest(URI url) throws IOException, InterruptedException {
         semaphore.acquire();
-        log.info("Making GET request to {}",url);
-        HttpClient client = HttpClient.newHttpClient();
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(url)
-                .GET()
-                .build();
-        HttpResponse<String> response = client.send(
-                request,
-                HttpResponse.BodyHandlers.ofString()
-        );
-        semaphore.release();
-        return response.body();
-
+        try {
+            log.info("Making GET request to {}", url);
+            HttpClient client = HttpClient.newHttpClient();
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(url)
+                    .GET()
+                    .build();
+            HttpResponse<String> response = client.send(
+                    request,
+                    HttpResponse.BodyHandlers.ofString()
+            );
+            return response.body();
+        } finally {
+            semaphore.release();
+        }
     }
     public JsonObject getRequestToJson(String url) throws IOException, InterruptedException {
         return getRequestToJson(URI.create(url));
@@ -75,7 +72,12 @@ public class NetworkHandler {
             attempts++;
             try {
                 semaphore.acquire();
-                try {
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new RuntimeException("Interrupted while acquiring semaphore", e);
+            }
+
+            try {
                     final HttpClient client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.ALWAYS).build();
                     HttpRequest request = HttpRequest.newBuilder(url).GET().build();
                     response = client.send(request, HttpResponse.BodyHandlers.ofFile(targetPath));
@@ -89,11 +91,8 @@ public class NetworkHandler {
                         Thread.sleep(cooldown * 1000L);
                         cooldown *= cooldownScaleFactor;
                     }
-                } finally {
-                    semaphore.release();
-                }
             } catch (IOException | InterruptedException e) {
-                log.warn("Download attempt {}/{} failed: {}", attempts, maxRetry, e.getMessage());
+                log.warn("Download attempt {}/{} failed: {}", attempts, maxRetry, e);
                 try {
                     if (response.statusCode() == 404) {
                         semaphore.release();
@@ -103,20 +102,24 @@ public class NetworkHandler {
                     cooldown *= cooldownScaleFactor;
                 } catch (InterruptedException ie) {
                     Thread.currentThread().interrupt();
+
                     throw new RuntimeException("Retry interrupted", ie);
                 }
             }
+            finally {
+                semaphore.release();
+            }
 
-        }
-    // verify hash
+        }// verify hash
     if (success) {
-        String  downloadedFileHash = FileUtil.calcSHA1Hash(response.body());
-        if (!(downloadedFileHash.equals(hash))) {
+        String downloadedFileHashsha1 = FileUtil.calcSHA1Hash(response.body());
+        String downloadedFileHashmd5 = FileUtil.calcMD5Hash(response.body());
+        if (!downloadedFileHashsha1.equals(hash) && !downloadedFileHashmd5.equals(hash)) {
             if (verifyHash) throw new IllegalStateException(
                     String.format("Hash verification failed. Expected: %s, Got: %s",
-                            hash, downloadedFileHash)
+                            hash, downloadedFileHashsha1)
             );
-            log.warn("Hash mismatch detected for file: {} expected: {} but got {}",targetPath.getFileName(),hash,downloadedFileHash);
+            log.warn("Hash mismatch detected for file: {} expected: {} but got {}",targetPath.getFileName(),hash,downloadedFileHashsha1);
         }
     }
 

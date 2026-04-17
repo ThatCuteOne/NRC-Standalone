@@ -9,6 +9,8 @@ import settingdust.preloading_tricks.api.PreloadingTricksCallbacks;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeoutException;
 
 @Slf4j
 public class PreLaunchHandler implements PreloadingEntrypoint {
@@ -18,13 +20,13 @@ public class PreLaunchHandler implements PreloadingEntrypoint {
         PreloadingTricksCallbacks.COLLECT_MOD_CANDIDATES.register((context) -> {
             try {
                 performEarlyProcessing(context);
-            } catch (InterruptedException | IOException e) {
+            } catch (InterruptedException | IOException | ExecutionException | TimeoutException e) {
                 throw new RuntimeException(e);
             }
         });
     }
 
-    private static void performEarlyProcessing(ModCandidatesManager manager) throws InterruptedException, IOException {
+    private static void performEarlyProcessing(ModCandidatesManager manager) throws InterruptedException, IOException, ExecutionException, TimeoutException {
         // Anything we need to do before the game starts
         // open a window and get the nrc pack from user
         String selected = Window.showDropdownAndWait();

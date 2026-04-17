@@ -37,33 +37,45 @@ public class NoriskMod {
         this.compatibility = compatibilityEntryMap;
     }
 
+    private static ModSource parseModsourceFromJson(JsonObject json) {
+        SourceType type = SourceType.fromValue(json.get("type").getAsString());
+        switch (type) {
+            case SourceType.MODRINTH -> {
+                return ModrinthSource.fromJson(json);
+            }
+            case SourceType.MAVEN -> {
+                return MavenSource.fromJson(json);
+            }
+        }
+        return null;
+    }
+
     public static NoriskMod fromJson(JsonObject jsonObject) {
         try {
             String id = jsonObject.get("id").getAsString();
             String displayName = jsonObject.get("displayName").getAsString();
             JsonObject jsonSourceObj = jsonObject.get("source").getAsJsonObject();
-            ModSource source ;
-            String sourceType = jsonSourceObj.get("type").getAsString();
-            if (Objects.equals(SourceType.MODRINTH.getValue(), sourceType)) {
-                // make modrinth source obj
-                source = ModrinthSource.fromJson(jsonSourceObj);
-
-            } else if (Objects.equals(SourceType.MAVEN.getValue(), sourceType)) {
-                // make maven source obj
-                source = MavenSource.fromJson(jsonSourceObj);
-            } else {
-                return null;
-            }
+            ModSource source = parseModsourceFromJson(jsonSourceObj);
 
             Map<String,CompatibilityEntry> compatibilityEntryMap = new HashMap<>();
             for (Map.Entry<String, JsonElement> entry : jsonObject.get("compatibility").getAsJsonObject().asMap().entrySet()) {
 
                 if (entry.getValue().getAsJsonObject().get("fabric") == null) continue;
+
+                JsonObject compat = entry.getValue().getAsJsonObject().get("fabric").getAsJsonObject();
+                ModSource override;
+                if (compat.get("source") != null && compat.get("source").isJsonObject()) {
+                    override = parseModsourceFromJson(compat.get("source").getAsJsonObject());
+                } else {
+                    override = null;
+                }
+
                 compatibilityEntryMap.put(
                         entry.getKey(),
                         new CompatibilityEntry(
                                 entry.getKey(),
-                                entry.getValue().getAsJsonObject().get("fabric").getAsJsonObject().get("identifier").getAsString()
+                                entry.getValue().getAsJsonObject().get("fabric").getAsJsonObject().get("identifier").getAsString(),
+                                override
                         )
                 );
             }
@@ -103,18 +115,18 @@ public class NoriskMod {
         }
 
         if (fallback != null) {
-            return networkHandler.downloadFile(fallback, fallbackPath,hash,false);
+            return networkHandler.downloadFile(fallback, primaryPath,hash,false);
         }
 
         Thread.sleep(10_000);
         return networkHandler.downloadFile(primary, primaryPath,hash,false);
     }
 
-    public String getCompatibleModVersion() {
+    public CompatibilityEntry getCompatibleModVersion() {
         CompatibilityEntry compatEntry = compatibility.get(Constants.getGameVersion());
         if (compatEntry == null) return null;
-        return compatEntry.getModVersionIdentifier();
-    };
+        return compatEntry;
+    }
 
     private String getHash(NetworkHandler networkHandler,URI baseurl) {
         URI hashURL = URI.create(baseurl.toString() + ".sha1");
@@ -131,8 +143,11 @@ public class NoriskMod {
 
     public CompletableFuture<Path> installMod(Path dir, NetworkHandler networkHandler) {
         return CompletableFuture.supplyAsync(() -> {
-            String modVersion = getCompatibleModVersion();
-            if (modVersion == null) throw new IllegalStateException("No compatible mod version found for mod: " + id);;
+            CompatibilityEntry compatibleModVersion = getCompatibleModVersion();
+            String modVersion = compatibleModVersion.getModVersionIdentifier();
+            if (compatibleModVersion.getModSourceOverride() != null) source = compatibleModVersion.getModSourceOverride();
+
+            if (modVersion == null) throw new IllegalStateException("No compatible mod version found for mod: " + id);
             URI url = source.parseURI(modVersion);
 
             String hash = getHash(networkHandler,url);
@@ -149,7 +164,7 @@ public class NoriskMod {
                 }
             }
             URI fallbackURL = null;
-            String fallbackFilename = null;
+            String fallbackFilename;
             Path fallbackPath = null;
             if (source instanceof ModrinthSource modrinthSource) {
                 fallbackURL = modrinthSource.parseAlternateURL(modVersion);

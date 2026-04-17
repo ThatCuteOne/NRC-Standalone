@@ -7,6 +7,7 @@ import com.thatcuteone.nrcStandalone.data.IndexEntry;
 import com.thatcuteone.nrcStandalone.data.ModIndex;
 import com.thatcuteone.nrcStandalone.data.NoriskMod;
 import com.thatcuteone.nrcStandalone.data.NoriskPack;
+import com.thatcuteone.nrcStandalone.data.assets.AssetFile;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 
@@ -18,7 +19,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.*;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 
@@ -36,6 +37,8 @@ public class NRCInstaller {
     private List<Path> jarFiles;
     @Getter
     private NetworkHandler networkHandler;
+
+    private static final ExecutorService EXECUTOR = Executors.newFixedThreadPool(50);
 
     private NRCInstaller() {}
 
@@ -71,7 +74,7 @@ public class NRCInstaller {
             packs.put(key,pack);
         }
         return packs;
-    };
+    }
 
     public Map<String,NoriskPack> getNRCPacks() {
         if (noriskPacks != null) return noriskPacks;
@@ -87,7 +90,7 @@ public class NRCInstaller {
         return getNRCPacks().get(ID);
     }
     private Map<String,URI> parseRepoRefs(JsonObject rawData) {
-        Map<String,URI> repoMap = new HashMap<String,URI>();
+        Map<String,URI> repoMap = new HashMap<>();
         for (Map.Entry<String, JsonElement> entry : rawData.asMap().entrySet() ) {
             String id = entry.getKey();
             URI url = URI.create(entry.getValue().getAsString());
@@ -98,7 +101,6 @@ public class NRCInstaller {
     }
     public Map<String,URI> getRepositoryReferences() {
         if (repositoryReferences != null) return repositoryReferences;
-        Map<String,URI> repoRefs;
         if (rawNoriskAPIResponse != null) {
             repositoryReferences = parseRepoRefs(rawNoriskAPIResponse.get("repositories").getAsJsonObject());
         } else {
@@ -145,7 +147,7 @@ public class NRCInstaller {
 
         CompletableFuture<?>[] installFutures = mods.values().stream().map(
                 mod -> {
-                    if (mod.isUpToDate() | mod.getCompatibleModVersion() == null) return CompletableFuture.completedFuture(null);
+                    if (mod.isUpToDate() || mod.getCompatibleModVersion() == null) return CompletableFuture.completedFuture(null);
                     return mod.installMod(modsFolder,networkHandler).thenApply( path -> {
                         log.info("Successfully installed {}", mod.getId());
                             return path;
@@ -169,16 +171,62 @@ public class NRCInstaller {
                 });
 
     }
+    private CompletableFuture<Void> buildAssetFutures(String assetPack) {
+        CompletableFuture<JsonObject> metadata = CompletableFuture.supplyAsync(() -> {
+            URI url = Constants.getNoriskURI().resolve("launcher/pack/"+assetPack);
+            JsonObject response;
+            try {
+                response = this.networkHandler.getRequestToJson(url);
+            } catch (IOException | InterruptedException e) {
+                throw new RuntimeException(e);
+            }
+            return response;
+        });
+
+        return metadata.thenComposeAsync(rawMetadata -> {
+                List<CompletableFuture<Void>> downloadFutures = new ArrayList<>();
+                NetworkHandler assetNetworkHandler = new NetworkHandler(30);
+                JsonObject objects = rawMetadata.get("objects").getAsJsonObject();
+                for (Map.Entry<String ,JsonElement> entry : objects.asMap().entrySet()) {
+                    String path = entry.getKey();
+                    JsonObject json = entry.getValue().getAsJsonObject();
+                    AssetFile file =new AssetFile(
+                            path,
+                            json.get("size").getAsInt(),
+                            json.get("hash").getAsString(),
+                            assetPack
+                    );
+                    CompletableFuture<Void> downloadFuture = CompletableFuture.runAsync(() ->
+                            file.verifyOrDownload(assetNetworkHandler),
+                            EXECUTOR
+                    ).exceptionally(exception -> {
+                        log.error(exception.getMessage());
+                        exception.printStackTrace();
+                        return null;
+                    });
+                    downloadFutures.add(downloadFuture);
+                }
+                return CompletableFuture.allOf(downloadFutures.toArray(new CompletableFuture[0])).thenRun(()-> System.out.println("All Assets installed successfully!"));
+            },EXECUTOR
+        );
+    }
 
 
-
-    public void installNRCPack(String ID) throws IOException {
+    public void installNRCPack(String ID) throws IOException, ExecutionException, InterruptedException, TimeoutException {
         log.info("Selecting {}", ID);
         this.networkHandler = new NetworkHandler();
         selectedNoriskPack = getPackFromID(ID);
+
+        CompletableFuture<Void> assetFutures = CompletableFuture.allOf(
+                selectedNoriskPack.assetPackIDs.stream()
+                        .map(this::buildAssetFutures)
+                        .toArray(CompletableFuture[]::new)
+        );
         CompletableFuture<?> modFutures = buildModInstallFutures();
+        CompletableFuture<Void> allFutures = CompletableFuture.allOf(assetFutures, modFutures);
+
         //TODO Install the pack/update it
-        modFutures.join();
+        allFutures.get(2, TimeUnit.MINUTES);
 
 
     }

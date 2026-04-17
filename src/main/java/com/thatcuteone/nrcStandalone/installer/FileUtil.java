@@ -26,7 +26,7 @@ public class FileUtil {
 
 
         } catch (Exception e) {
-            throw new RuntimeException("Failed to calculate SHA256 for: " + file, e);
+            throw new RuntimeException("Failed to calculate hash for: " + file, e);
         }
     }
 
