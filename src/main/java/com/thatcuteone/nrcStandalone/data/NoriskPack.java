@@ -1,20 +1,15 @@
 package com.thatcuteone.nrcStandalone.data;
 
-import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.thatcuteone.nrcStandalone.Constants;
+import com.thatcuteone.nrcStandalone.installer.NRCInstaller;
 import lombok.Getter;
 import lombok.NonNull;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
 public class NoriskPack {
@@ -25,7 +20,6 @@ public class NoriskPack {
     @Getter
     private final List<String> parentNoriskPacks;
     //TODO excludeMods
-    @Getter
     public final Map<String ,NoriskMod> mods;
     public final List<String> assetPackIDs;
     public final boolean isExperimental;
@@ -39,6 +33,19 @@ public class NoriskPack {
         this.isExperimental = isExperimental;
     }
 
+    public Map<String ,NoriskMod> getAllMods(NRCInstaller installer) {
+        Map<String ,NoriskMod> mods = this.mods;
+        // TODO exclude mods
+
+        if (parentNoriskPacks == null) return mods;
+        for (String packId : parentNoriskPacks) {
+            NoriskPack pack = installer.getPackFromID(packId);
+            mods.putAll(pack.getAllMods(installer));
+
+        }
+        return mods;
+    }
+
 
     public static NoriskPack fromJson(JsonObject jsonObject,String packID) {
         try {
@@ -46,7 +53,6 @@ public class NoriskPack {
             Map<String ,NoriskMod> mods = new HashMap<>();
             for (JsonElement mod: jsonObject.getAsJsonArray("mods")) {
                 NoriskMod parsedMod = NoriskMod.fromJson(mod.getAsJsonObject());
-                if (parsedMod == null) continue;
                 mods.put(parsedMod.getId(), parsedMod);
             }
             List<String> assetPacks = new ArrayList<>();
@@ -55,19 +61,16 @@ public class NoriskPack {
             }
             boolean experimental = jsonObject.get("isExperimental").getAsBoolean();
 
-            JsonArray inheritsFromRaw = jsonObject.getAsJsonArray("parentNoriskPacks");
+            JsonElement inheritsFromRaw = jsonObject.get("inheritsFrom");
             List<String> inheritsFrom;
-            if (inheritsFromRaw != null) {
-                inheritsFrom = inheritsFromRaw.asList()
+            if (!inheritsFromRaw.isJsonNull()) {
+                inheritsFrom = inheritsFromRaw.getAsJsonArray().asList()
                         .stream()
                         .map(JsonElement::getAsString)
                         .collect(Collectors.toList());
             } else {
                 inheritsFrom = null;
             }
-
-
-
             return new NoriskPack(
                     packID,
                     displayName,
@@ -81,12 +84,5 @@ public class NoriskPack {
             throw new RuntimeException(e);
         }
     }
-
-
-
-    public void installPack(){
-
-    };
-
 
 }

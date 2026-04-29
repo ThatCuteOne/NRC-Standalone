@@ -135,15 +135,14 @@ public class NRCInstaller {
     private CompletableFuture<Void> buildModInstallFutures() throws IOException {
         Path modsFolder = Constants.getNoriskModsFolder();
         if (!(Files.isDirectory(modsFolder) && Files.exists(modsFolder))) {Files.createDirectory(modsFolder);}
-            ModIndex index = ModIndex.getInstance();
-            Map<String ,NoriskMod> mods = selectedNoriskPack.getMods();
-
+        ModIndex index = ModIndex.getInstance();
+        Map<String ,NoriskMod> mods = selectedNoriskPack.getAllMods(this);
             // link index entries to remote mods
-            for ( Map.Entry<String , IndexEntry> indexEntry : index.getIndexMap().entrySet())  {
+        for ( Map.Entry<String , IndexEntry> indexEntry : index.getIndexMap().entrySet())  {
                IndexEntry entry =  indexEntry.getValue();
                NoriskMod nrcMod = mods.get(entry.ID);
                if (nrcMod != null) nrcMod.linkIndexedMod(entry);
-            }
+        }
 
         CompletableFuture<?>[] installFutures = mods.values().stream().map(
                 mod -> {

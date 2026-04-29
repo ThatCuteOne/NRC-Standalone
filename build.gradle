@@ -20,7 +20,8 @@ repositories {
         name = "Settingdust Maven"
         url = "https://raw.githubusercontent.com/settingdust/maven/main/repository/"
     }
-    // Add repositories to retrieve artifacts from in here.
+    maven { url = "https://pkgs.dev.azure.com/djtheredstoner/DevAuth/_packaging/public/maven/v1" }
+// Add repositories to retrieve artifacts from in here.
     // You should only use this when depending on other mods because
     // Loom adds the essential maven repositories to download Minecraft and libraries from automatically.
     // See https://docs.gradle.org/current/userguide/declaring_repositories.html
@@ -30,6 +31,9 @@ repositories {
 dependencies {
     // To change the versions see the gradle.properties file
     mappings loom.officialMojangMappings()
+
+    implementation "me.djtheredstoner:DevAuth-fabric:${project.dev_auth_version}"
+    include(implementation "org.liquibase:liquibase-core:${project.liquibase_version}")
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
     implementation "settingdust.preloading_tricks:PreloadingTricks:3.5.10"

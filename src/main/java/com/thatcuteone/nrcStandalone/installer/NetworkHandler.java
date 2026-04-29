@@ -11,6 +11,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.concurrent.Semaphore;
 
 @Slf4j
@@ -25,6 +26,44 @@ public class NetworkHandler {
         this.maxNetworkOperations = max_network_operations;
         this.semaphore = new Semaphore(maxNetworkOperations);
     }
+
+
+
+
+    public JsonObject postRequestToJson(URI url,String body) throws IOException, InterruptedException {
+        Gson gson = new Gson();
+        String response = postRequest(url,body);
+        return gson.fromJson(response, JsonObject.class);
+    }
+    public String postRequest(URI url,String body) throws IOException,InterruptedException {
+        semaphore.acquire();
+        try {
+            log.info("Making POST request to {}", url);
+            HttpRequest.BodyPublisher bodyClass;
+            if (body == null) {
+                bodyClass = HttpRequest.BodyPublishers.noBody();
+            } else {
+                bodyClass = HttpRequest.BodyPublishers.ofString(body);
+            }
+
+            HttpClient client = HttpClient.newHttpClient();
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(url)
+                    .header("Content-Type", "application/json")
+                    .POST(bodyClass).timeout(Duration.ofSeconds(30))
+                    .build();
+            HttpResponse<String> response = client.send(
+                    request,
+                    HttpResponse.BodyHandlers.ofString()
+            );
+            return response.body();
+
+        } finally {
+            semaphore.release();
+        }
+
+    }
+
     public String getRequest(URI url) throws IOException, InterruptedException {
         semaphore.acquire();
         try {
@@ -51,6 +90,8 @@ public class NetworkHandler {
         String response = getRequest(url);
         return gson.fromJson(response, JsonObject.class);
     }
+
+
 
     public String getRequest(String url) throws IOException, InterruptedException {
         return getRequest(URI.create(url));

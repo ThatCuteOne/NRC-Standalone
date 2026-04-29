@@ -10,6 +10,8 @@ public class Constants {
     @Getter
     private final static URI noriskURI = URI.create("https://api.norisk.gg/api/v1/");
     @Getter
+    private final static URI mojangSessionServerURI = URI.create("https://sessionserver.mojang.com/");
+    @Getter
     private final static URI noriskCDNURI = URI.create("https://cdn.norisk.gg/");
     @Getter
     private final static Path noriskModsFolder = FabricLoader.getInstance().getGameDir().resolve("NRCmods");
